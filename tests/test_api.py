@@ -133,3 +133,20 @@ def test_health_and_ready(app):
         assert c.get("/health").json()["status"] == "ok"
         r = c.get("/ready")
         assert r.json()["checks"]["chat_token_secret"] is True
+
+
+def test_chat_without_api_key_returns_503(settings, mongo):
+    """With no Anthropic key the chat endpoint says so up front and opens no conversation."""
+    import asyncio
+    from chatbot.main import create_app
+    from chatbot.rag.embeddings import HashingEmbedder
+    from chatbot.ratelimit import limiter
+    limiter.reset()
+    app = create_app(settings, db=mongo, embedder=HashingEmbedder())
+    with TestClient(app) as c:
+        r = c.post("/v1/chat", json={"message": "hi"}, headers=auth(sub=USER_A))
+        assert r.status_code == 503
+        assert "isn't set up" in r.json()["detail"]
+    count = asyncio.new_event_loop().run_until_complete(
+        mongo["chat_conversations"].count_documents({}))
+    assert count == 0

@@ -48,6 +48,10 @@ async def chat(body: ChatRequest, request: Request, user: UserContext = Depends(
                             f"Message too long (max {s.max_message_chars} characters)")
     limiter.check(f"chat:{user.sub}",
                   s.guest_rate_limit_per_minute if user.is_guest else s.rate_limit_per_minute)
+    if not getattr(state, "anthropic_configured", True):
+        # Fail fast instead of opening a conversation that can never get a reply.
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE,
+                            "The chat assistant isn't set up yet. Please try again later.")
 
     store = state.store
     if body.conversation_id:
